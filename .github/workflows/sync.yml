@@ -1,0 +1,50 @@
+name: Sync AI rules
+on:
+  schedule:
+    - cron: '0 20 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/sync.yml', 'scripts/**', 'sources/**', 'tests/**', 'windows/**']
+permissions:
+  contents: read
+concurrency:
+  group: yuyin-rules-sync
+  cancel-in-progress: false
+jobs:
+  due:
+    runs-on: ubuntu-latest
+    outputs:
+      sync: ${{ steps.clock.outputs.sync }}
+    steps:
+      - id: clock
+        shell: bash
+        run: |
+          # 20:00 UTC = 04:00 next day in China. Anchor the interval across month boundaries.
+          days=$(( ($(TZ=Asia/Shanghai date +%s) + 28800) / 86400 - $(date -u -d 2026-12-21 +%s) / 86400 ))
+          if [[ "$GITHUB_EVENT_NAME" != schedule ]] || (( days % 5 == 0 )); then
+            echo "sync=yes" >> "$GITHUB_OUTPUT"
+          fi
+  sync:
+    needs: due
+    if: needs.due.outputs.sync == 'yes' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Fetch data and validate both formats
+        run: |
+          git clone --quiet --depth=1 --branch master --no-checkout https://github.com/v2fly/domain-list-community.git "$RUNNER_TEMP/domains"
+          git -C "$RUNNER_TEMP/domains" rev-parse HEAD
+          node scripts/sync.cjs "$RUNNER_TEMP/domains"
+          node tests/check.cjs
+          node tests/online.cjs
+      - name: Publish only changed lists
+        run: |
+          git add -- rules/ai.txt loon/AI.list
+          git diff --cached --quiet && exit 0
+          git diff --cached --check
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Refresh AI domain lists for Mihomo and Loon'
+          git push origin HEAD:main

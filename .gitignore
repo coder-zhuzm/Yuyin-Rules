@@ -6,6 +6,7 @@
 *.conf
 *.yaml
 *.yml
+!.github/workflows/*.yml
 *.p12
 *.pfx
 *.pem

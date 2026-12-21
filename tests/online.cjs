@@ -1,0 +1,34 @@
+'use strict';
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const read = f=>fs.readFileSync(f,'utf8').trim();
+const domains = read('rules/ai.txt').split(/\r?\n/);
+assert.equal(new Set(domains).size,domains.length);
+assert.ok(domains.length >= 240);
+const expected = domains.map(d=>d.startsWith('+.') ? 'DOMAIN-SUFFIX,' + d.slice(2) : 'DOMAIN,' + d);
+assert.deepEqual(read('loon/AI.list').split(/\r?\n/),expected);
+const src = read('windows/clash-verge/Yuyin-Auto.js');
+const main = vm.runInNewContext(src+'\nmain',{}, {timeout:1000});
+const fixture = names => ({proxies:names.map(name=>({name,type:'socks5',server:'127.0.0.1',port:1080,udp:true})),
+  'proxy-groups':[{name:'Default',type:'select',proxies:names}],
+  rules:['DOMAIN-SUFFIX,example.org,DIRECT','DOMAIN-KEYWORD,ad-test,REJECT','DOMAIN-SUFFIX,cn,DIRECT','MATCH,Default']});
+const c = main(fixture(['美国-01','US02','香港-02','日本-01','新加坡-03','台湾-04','荷兰-01']));
+const id='yuyin-ai-http-v1', p=c['rule-providers'][id];
+assert.equal(p.interval,5*86400);
+assert.equal(p.type,'http');
+assert.equal(p.format,'text');
+assert.equal(p.behavior,'domain');
+assert.equal(p.url,'https://raw.githubusercontent.com/coder-zhuzm/Yuyin-Rules/main/rules/ai.txt');
+const [us,daily,auto]=c['proxy-groups'];
+assert.deepEqual(Array.from(us.proxies),['美国-01','US02']);
+assert.equal(auto.proxies.length,4);
+assert.equal(c.rules[0],'DOMAIN-KEYWORD,ad-test,REJECT');
+assert.equal(c.rules[1],'RULE-SET,'+id+','+us.name);
+assert.ok(c.rules.indexOf('RULE-SET,'+id+',REJECT') < c.rules.indexOf('DOMAIN-SUFFIX,cn,DIRECT'));
+assert.equal(c.rules.at(-1),'MATCH,'+daily.name);
+const previous=JSON.stringify(c);
+assert.equal(JSON.stringify(main(c)),previous);
+assert.deepEqual(Array.from(main(fixture(['香港-01']))['proxy-groups'][0].proxies),['REJECT']);
+if (process.argv.includes('--fixture')) process.stdout.write(previous);
+else console.log('OK: Loon and Mihomo domain lists agree, US group and 5-day refresh verified');
