@@ -1,0 +1,21 @@
+# Local settings, exported profiles and credentials
+.env
+.env.*
+*.local.*
+*.local
+*.conf
+*.yaml
+*.yml
+*.p12
+*.pfx
+*.pem
+*.key
+*.crt
+*.log
+*.db
+*.zip
+private/
+profiles/
+node_modules/
+.DS_Store
+Thumbs.db
